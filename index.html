@@ -348,7 +348,22 @@
       if (html.indexOf('id="mapazSideRail"') !== -1) return html;
       const snippet = `
 <style id="mapazSideRailStyle">
+  /* === MapAz Performance Optimization (Smooth 60fps on mid-range Android) === */
   body { padding-right: 20px !important; }
+  /* 1. Kill expensive GPU backdrop-blur over live SVG maps */
+  [class*="backdrop-blur"], .backdrop-blur, .backdrop-blur-sm, .backdrop-blur-md, .backdrop-blur-lg {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+  /* 2. Remove heavy SVG filters (drop-shadow / brightness) that force CPU repaints */
+  svg, svg * {
+    filter: none !important;
+    -webkit-filter: none !important;
+  }
+  /* 3. Remove costly CSS transitions on bulk map SVG shapes during zoom/pan */
+  svg path, svg circle, svg polygon, svg polyline, svg line, svg rect {
+    transition: none !important;
+  }
   .mapaz-rail {
     position: fixed;
     right: 2px;
@@ -361,10 +376,9 @@
     gap: 4px;
     padding: 4px 2px;
     border-radius: 999px;
-    background: rgba(15, 23, 42, 0.65);
-    border: 1px solid rgba(148, 163, 184, 0.25);
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
-    backdrop-filter: blur(6px);
+    background: rgba(15, 23, 42, 0.88);
+    border: 1px solid rgba(148, 163, 184, 0.30);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
     touch-action: none;
     user-select: none;
     transition: opacity 0.2s ease;
@@ -479,8 +493,22 @@
 
   window.addEventListener('scroll', function () { if (!dragging) syncThumb(); }, { passive: true });
   window.addEventListener('resize', syncThumb);
-  setInterval(function () { if (!dragging) syncThumb(); }, 450);
-  setTimeout(syncThumb, 150);
+  setTimeout(syncThumb, 180);
+
+  // Throttle updateScale() with requestAnimationFrame so zoom/pan stays silky-smooth
+  if (typeof window.updateScale === 'function' && !window.__mapazScaleThrottled) {
+    window.__mapazScaleThrottled = true;
+    var origUpdateScale = window.updateScale;
+    var rafPending = false;
+    window.updateScale = function () {
+      if (rafPending) return;
+      rafPending = true;
+      requestAnimationFrame(function () {
+        rafPending = false;
+        try { origUpdateScale(); } catch (_) {}
+      });
+    };
+  }
 })();
 <\/script>
 `;
